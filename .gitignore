@@ -1,0 +1,25 @@
+# --- secrets ---
+.env
+
+# --- cloned skill dependencies (re-fetched by setup) ---
+.claude/skills/video-use/
+.claude/skills/hyperframes-monorepo/
+.claude/skills/hf-*
+
+# --- node / python build artifacts ---
+node_modules/
+__pycache__/
+*.pyc
+.venv/
+.uv/
+
+# --- render intermediates & caches ---
+video_projects/**/edit/clips_graded/
+video_projects/**/edit/clips/
+video_projects/**/edit/frames/
+video_projects/**/.cache/
+*.log
+
+# --- macOS / exFAT noise (breaks Python globs — see TRIMMING_PHILOSOPHY §5) ---
+.DS_Store
+._*
