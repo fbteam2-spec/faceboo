@@ -1,0 +1,120 @@
+// Ads Guardian — Prisma schema
+// Dev: SQLite (รันได้ทันที). Production: เปลี่ยน provider เป็น "postgresql" ได้เลย
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ---------- ลำดับชั้นของโฆษณา (mirror ของ Meta: Campaign > AdSet > Ad) ----------
+
+model Campaign {
+  id          String   @id @default(cuid())
+  externalId  String?  @unique // ไว้ map กับ Meta campaign id ในอนาคต
+  name        String
+  status      String   @default("ACTIVE") // ACTIVE | PAUSED
+  objective   String   @default("OUTCOME_SALES")
+  dailyBudget Int      @default(0) // หน่วยสตางค์ (minor unit) เหมือน Meta
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  adSets AdSet[]
+}
+
+model AdSet {
+  id          String   @id @default(cuid())
+  externalId  String?  @unique
+  campaignId  String
+  name        String
+  status      String   @default("ACTIVE")
+  dailyBudget Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  campaign Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  ads      Ad[]
+}
+
+model Ad {
+  id         String   @id @default(cuid())
+  externalId String?  @unique
+  adSetId    String
+  name       String
+  status     String   @default("ACTIVE")
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  adSet   AdSet    @relation(fields: [adSetId], references: [id], onDelete: Cascade)
+  metrics Metric[]
+}
+
+// ---------- ผลรายวันต่อ 1 โฆษณา (raw metrics) ----------
+
+model Metric {
+  id          String   @id @default(cuid())
+  adId        String
+  date        DateTime // เก็บเป็นเที่ยงคืนของแต่ละวัน
+  spend       Float    @default(0) // บาท
+  impressions Int      @default(0)
+  clicks      Int      @default(0)
+  conversions Int      @default(0)
+  revenue     Float    @default(0) // บาท
+
+  ad Ad @relation(fields: [adId], references: [id], onDelete: Cascade)
+
+  @@unique([adId, date])
+  @@index([date])
+}
+
+// ---------- ตั้งค่าธุรกิจ (singleton) ----------
+
+model Settings {
+  id                 Int    @id @default(1)
+  currency           String @default("THB")
+  productCost        Float  @default(150) // ต้นทุนสินค้า/ชิ้น
+  sellingPrice       Float  @default(590) // ราคาขาย/ชิ้น
+  targetCpa          Float  @default(200) // CPA เป้าหมาย (บาท)
+  targetRoas         Float  @default(3.0) // ROAS เป้าหมาย
+  maxDailyBudget     Float  @default(2000) // งบสูงสุด/วัน (บาท)
+
+  // เงื่อนไขแจ้งเตือน
+  spendNoSaleLimit   Float @default(300) // ใช้เงินเกินเท่านี้แต่ conversion=0 -> เตือน
+  cpaAlertMultiplier Float @default(1.5) // CPA เกิน target*ตัวนี้ -> เตือน
+  roasAlertFloor     Float @default(1.0) // ROAS ต่ำกว่าค่านี้ -> เตือน (ขาดทุน)
+  profitSpikeRoas    Float @default(5.0) // ROAS สูงกว่าค่านี้ -> เตือน "กำไรดีผิดปกติ"
+
+  updatedAt DateTime @updatedAt
+}
+
+// ---------- ประวัติการสั่งเปิด/ปิด ----------
+
+model ActionLog {
+  id         String   @id @default(cuid())
+  entityType String // campaign | ad_set | ad
+  entityId   String
+  entityName String
+  action     String // ACTIVATE | PAUSE
+  actor      String   @default("ผู้ใช้งาน")
+  reason     String   @default("")
+  source     String   @default("manual") // manual | rule
+  createdAt  DateTime @default(now())
+
+  @@index([createdAt])
+}
+
+// ---------- กฎอัตโนมัติ (โหมดแนะนำ) ----------
+
+model AutomationRule {
+  id        String   @id @default(cuid())
+  name      String
+  metric    String // spend | roas | cpa | conversions | ctr | cpc
+  operator  String // gt | gte | lt | lte
+  threshold Float
+  action    String // SUGGEST_PAUSE | SUGGEST_SCALE | ALERT
+  scope     String   @default("ad") // ad | adset | campaign
+  enabled   Boolean  @default(true)
+  createdAt DateTime @default(now())
+}
